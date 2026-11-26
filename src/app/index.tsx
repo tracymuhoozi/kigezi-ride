@@ -1,98 +1,105 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { colors, spacing, text } from '@/theme';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+const points = [
+  { icon: 'shield-checkmark', label: 'Every driver is ID-checked and GPS-tracked' },
+  { icon: 'pricetag', label: 'See your fare before you ride. No haggling' },
+  { icon: 'cube', label: 'Send packages across Kabale' },
+  { icon: 'phone-portrait', label: 'Pay with MTN MoMo, Airtel Money or cash' },
+] as const;
+
+export default function WelcomeScreen() {
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.hero}>
+        <View style={styles.logo}>
+          <MaterialCommunityIcons name="motorbike" size={48} color={colors.white} />
+        </View>
+        <Text style={styles.brand}>Kigezi Ride</Text>
+        <Text style={text.body}>Safe, fair boda rides in Kabale</Text>
+      </View>
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+      <View style={styles.points}>
+        {points.map((point) => (
+          <View key={point.label} style={styles.point}>
+            <View style={styles.pointIcon}>
+              <Ionicons name={point.icon} size={20} color={colors.primary} />
+            </View>
+            <Text style={[text.body, styles.pointText]}>{point.label}</Text>
+          </View>
+        ))}
+      </View>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+      <View style={styles.footer}>
+        {/* Goes to the phone login screen in Step 3. */}
+        <PrimaryButton title="Get started" onPress={() => router.push('/login')} />
+        <Text style={[text.caption, styles.terms]}>
+          By continuing you agree to our Terms of Service and Privacy Policy.
+        </Text>
+      </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.lg,
+  },
+  hero: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: spacing.xl,
+  },
+  logo: {
+    width: 84,
+    height: 84,
+    borderRadius: 26,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: spacing.md,
+  },
+  brand: {
+    ...text.h1,
+    fontSize: 32,
+    color: colors.primary,
+    marginBottom: spacing.xs,
+  },
+  points: {
+    gap: spacing.md,
+  },
+  point: {
     flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
     alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
   },
-  heroSection: {
+  pointIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: colors.primaryTint,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: spacing.md,
+  },
+  pointText: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    fontSize: 15,
   },
-  title: {
+  footer: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    paddingBottom: spacing.md,
+  },
+  terms: {
     textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+    marginTop: spacing.sm,
   },
 });
