@@ -43,7 +43,7 @@ export default function ProfileSetupScreen() {
             setFullName(value);
             setError(null);
           }}
-          placeholder="e.g. Arnold Kulabako"
+          placeholder="e.g. Nakato Amina"
           placeholderTextColor={colors.textSecondary}
           autoCapitalize="words"
           autoComplete="name"

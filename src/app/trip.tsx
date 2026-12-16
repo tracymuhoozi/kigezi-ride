@@ -15,25 +15,14 @@ import { formatUgx } from '@/utils/fare';
 
 const PANEL_HEIGHT = 330;
 
-// Matching → driver on the way → arrived → on trip (section 14.4).
 export default function TripScreen() {
   const trip = useTripStore((state) => state.trip);
   const cancelTrip = useTripStore((state) => state.cancelTrip);
   const clearTrip = useTripStore((state) => state.clearTrip);
 
-  // React to the end of a trip.
   useEffect(() => {
     if (trip?.status === 'completed') {
-      // The payment and rating screen is built in Step 7.
-      Alert.alert('Trip completed', `You arrived at ${trip.destination.name}. Payment and rating come in Step 7.`, [
-        {
-          text: 'OK',
-          onPress: () => {
-            clearTrip();
-            router.replace('/home');
-          },
-        },
-      ]);
+      router.replace('/trip-complete');
     } else if (trip?.status === 'cancelled') {
       clearTrip();
       router.replace('/home');

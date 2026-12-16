@@ -1,6 +1,3 @@
-// Sample places in Kabale (approximate coordinates). Later these come from
-// the backend and Google Places search.
-
 export type Place = {
   id: string;
   name: string;
