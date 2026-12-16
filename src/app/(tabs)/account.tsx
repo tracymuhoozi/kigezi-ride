@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OutlineButton } from '@/components/OutlineButton';
+import { useAccountStore } from '@/features/account/accountStore';
 import { useAuthStore } from '@/features/auth/authStore';
 import { colors, fonts, radius, spacing, text } from '@/theme';
 import { formatUgandaPhone } from '@/utils/phone';
@@ -12,11 +13,22 @@ import { formatUgandaPhone } from '@/utils/phone';
 export default function AccountScreen() {
   const user = useAuthStore((state) => state.user);
   const signOut = useAuthStore((state) => state.signOut);
+  const home = useAccountStore((state) => state.home);
+  const work = useAccountStore((state) => state.work);
+  const emergency = useAccountStore((state) => state.emergencyContact);
+  const momo = useAccountStore((state) => state.momoNumber);
+  const airtel = useAccountStore((state) => state.airtelNumber);
 
   function handleSignOut() {
     signOut();
     router.replace('/');
   }
+
+  const savedSubtitle =
+    [home ? `Home: ${home.name}` : null, work ? `Work: ${work.name}` : null].filter(Boolean).join(' · ') ||
+    'Set your Home and Work';
+
+  const paymentSubtitle = momo || airtel ? 'MoMo and Airtel numbers saved' : 'MTN MoMo, Airtel Money or cash';
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -32,11 +44,29 @@ export default function AccountScreen() {
             <Text style={text.body}>{user ? formatUgandaPhone(user.phone) : ''}</Text>
             {user?.email ? <Text style={text.caption}>{user.email}</Text> : null}
           </View>
+          <Pressable onPress={() => router.push('/edit-profile')} hitSlop={8}>
+            <Text style={styles.edit}>Edit</Text>
+          </Pressable>
         </View>
 
-        <Row icon="home-outline" title="Saved places" subtitle="Home and Work" />
-        <Row icon="alert-circle-outline" title="Emergency contact" subtitle="Someone we can text your trip to" />
-        <Row icon="wallet-outline" title="Payment" subtitle="MTN MoMo, Airtel Money or cash" />
+        <Row
+          icon="home-outline"
+          title="Saved places"
+          subtitle={savedSubtitle}
+          onPress={() => router.push('/saved-places')}
+        />
+        <Row
+          icon="alert-circle-outline"
+          title="Emergency contact"
+          subtitle={emergency ? `${emergency.name} · ${emergency.phone}` : 'Someone we can text your trip to'}
+          onPress={() => router.push('/emergency-contact')}
+        />
+        <Row
+          icon="wallet-outline"
+          title="Payment numbers"
+          subtitle={paymentSubtitle}
+          onPress={() => router.push('/payment-numbers')}
+        />
         <Row icon="help-circle-outline" title="Help & support" subtitle="support@kigeziride.ug" />
 
         <View style={styles.signOut}>
@@ -51,20 +81,22 @@ function Row({
   icon,
   title,
   subtitle,
+  onPress,
 }: {
   icon: ComponentProps<typeof Ionicons>['name'];
   title: string;
   subtitle: string;
+  onPress?: () => void;
 }) {
   return (
-    <View style={styles.row}>
+    <Pressable style={styles.row} onPress={onPress} disabled={!onPress}>
       <Ionicons name={icon} size={22} color={colors.primary} />
       <View style={styles.flex}>
         <Text style={styles.rowTitle}>{title}</Text>
         <Text style={text.caption}>{subtitle}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-    </View>
+      {onPress ? <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} /> : null}
+    </Pressable>
   );
 }
 
@@ -90,6 +122,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  edit: { fontFamily: fonts.semibold, fontSize: 14, color: colors.primary },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

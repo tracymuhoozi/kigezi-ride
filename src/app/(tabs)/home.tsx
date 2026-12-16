@@ -1,10 +1,11 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ServiceTile } from '@/components/ServiceTiles';
 import { PLACES, type Place } from '@/data/places';
+import { useAccountStore } from '@/features/account/accountStore';
 import { useAuthStore } from '@/features/auth/authStore';
 import { useBookingStore } from '@/features/booking/bookingStore';
 import { useTripStore } from '@/features/trip/tripStore';
@@ -30,6 +31,8 @@ export default function HomeScreen() {
   const user = useAuthStore((state) => state.user);
   const firstName = user?.fullName.trim().split(/\s+/)[0] || 'there';
   const trip = useTripStore((state) => state.trip);
+  const home = useAccountStore((state) => state.home);
+  const work = useAccountStore((state) => state.work);
 
   function startBooking(type: 'ride' | 'delivery', destination?: Place) {
     useBookingStore.getState().start(type, destination);
@@ -87,8 +90,18 @@ export default function HomeScreen() {
         {/* Saved places */}
         <Text style={[text.h2, styles.sectionTitle]}>Saved places</Text>
         <View style={styles.savedRow}>
-          <SavedPlace icon="home" label="Home" hint="Add home" />
-          <SavedPlace icon="briefcase" label="Work" hint="Add work" />
+          <SavedPlace
+            icon="home"
+            label="Home"
+            place={home}
+            onPress={() => (home ? startBooking('ride', home) : router.push('/saved-places'))}
+          />
+          <SavedPlace
+            icon="briefcase"
+            label="Work"
+            place={work}
+            onPress={() => (work ? startBooking('ride', work) : router.push('/saved-places'))}
+          />
         </View>
 
         {/* Popular places */}
@@ -125,16 +138,25 @@ export default function HomeScreen() {
   );
 }
 
-function SavedPlace({ icon, label, hint }: { icon: 'home' | 'briefcase'; label: string; hint: string }) {
+function SavedPlace({
+  icon,
+  label,
+  place,
+  onPress,
+}: {
+  icon: 'home' | 'briefcase';
+  label: string;
+  place: Place | null;
+  onPress: () => void;
+}) {
   return (
-    <Pressable
-      style={({ pressed }) => [styles.saved, pressed && styles.pressed]}
-      onPress={() => Alert.alert(label, 'Saving places is added in a later step.')}
-    >
+    <Pressable style={({ pressed }) => [styles.saved, pressed && styles.pressed]} onPress={onPress}>
       <Ionicons name={icon} size={20} color={colors.primary} />
       <View style={styles.flex}>
         <Text style={styles.savedLabel}>{label}</Text>
-        <Text style={text.caption}>{hint}</Text>
+        <Text style={text.caption} numberOfLines={1}>
+          {place ? place.name : `Add ${label.toLowerCase()}`}
+        </Text>
       </View>
     </Pressable>
   );

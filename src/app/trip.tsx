@@ -8,6 +8,7 @@ import { DriverCard } from '@/components/DriverCard';
 import { OutlineButton } from '@/components/OutlineButton';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { TripMap } from '@/components/TripMap';
+import { useAccountStore } from '@/features/account/accountStore';
 import { PAYMENT_LABELS } from '@/features/booking/bookingStore';
 import { type Trip, useTripStore } from '@/features/trip/tripStore';
 import { colors, fonts, radius, spacing, text } from '@/theme';
@@ -19,6 +20,7 @@ export default function TripScreen() {
   const trip = useTripStore((state) => state.trip);
   const cancelTrip = useTripStore((state) => state.cancelTrip);
   const clearTrip = useTripStore((state) => state.clearTrip);
+  const emergency = useAccountStore((state) => state.emergencyContact);
 
   useEffect(() => {
     if (trip?.status === 'completed') {
@@ -47,11 +49,26 @@ export default function TripScreen() {
     ]);
   }
 
-  function sos() {
-    Alert.alert('Emergency', 'If you are in danger, call the police now.', [
+   function sos() {
+    const message = `I'm on a Kigezi Ride trip to ${trip?.destination.name}. Driver: ${
+      trip?.driver?.fullName ?? 'not yet assigned'
+    }, plate ${trip?.driver?.plate ?? 'not yet known'}.`;
+
+    const options: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [
       { text: 'Close', style: 'cancel' },
-      { text: 'Call police (999)', style: 'destructive', onPress: () => Linking.openURL('tel:999') },
-    ]);
+    ];
+
+    if (emergency) {
+      options.push({ text: `Call ${emergency.name}`, onPress: () => Linking.openURL(`tel:${emergency.phone}`) });
+      options.push({
+        text: `Text ${emergency.name} my trip`,
+        onPress: () => Linking.openURL(`sms:${emergency.phone}?body=${encodeURIComponent(message)}`),
+      });
+    }
+
+    options.push({ text: 'Call police (999)', style: 'destructive', onPress: () => Linking.openURL('tel:999') });
+
+    Alert.alert('Emergency', 'If you are in danger, call the police now.', options);
   }
 
   return (
