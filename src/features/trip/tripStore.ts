@@ -1,9 +1,10 @@
+import { Alert } from 'react-native';
 import { create } from 'zustand';
 
-import { DRIVERS, type Driver } from '@/data/drivers';
+import type { Driver } from '@/data/drivers';
 import type { Place } from '@/data/places';
+import { apiRequest } from '@/features/api';
 import type { PaymentMethod, RideType } from '@/features/booking/bookingStore';
-import { distanceKm } from '@/utils/fare';
 
 export type TripStatus = 'searching' | 'accepted' | 'arrived' | 'in_progress' | 'completed' | 'cancelled';
 
@@ -32,58 +33,118 @@ type TripState = {
   clearTrip: () => void;
 };
 
+type ServerTrip = {
+  id: number;
+  driver_id: number | null;
+  type: RideType;
+  pickup_name: string;
+  pickup_lat: number;
+  pickup_lng: number;
+  destination_name: string;
+  destination_lat: number;
+  destination_lng: number;
+  payment: PaymentMethod;
+  fare: number;
+  distance_km: number;
+  stage: string;
+  driver_name: string | null;
+  driver_phone: string | null;
+  driver_plate: string | null;
+  driver_vehicle: string | null;
+  driver_rating: number | null;
+  driver_trips: number | null;
+};
 
-const TICK_MS = 1000;
-const SEARCH_TICKS = 4; // looking for a driver
-const APPROACH_TICKS = 15; // driver riding to the pickup
-const WAIT_TICKS = 5; // driver waiting at the pickup
-const RIDE_TICKS = 20; // the trip itself
+const POLL_MS = 3000;
 
-let timer: ReturnType<typeof setInterval> | null = null;
+const STAGE_TO_STATUS: Record<string, TripStatus> = {
+  searching: 'searching',
+  to_pickup: 'accepted',
+  arrived: 'arrived',
+  in_progress: 'in_progress',
+  completed: 'completed',
+  cancelled: 'cancelled',
+};
 
-function stopTimer() {
-  if (timer) clearInterval(timer);
-  timer = null;
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = null;
 }
 
-function toPoint(place: Place): LatLng {
-  return { latitude: place.latitude, longitude: place.longitude };
+function toPlace(id: string, name: string, latitude: number, longitude: number): Place {
+  return { id, name, area: '', latitude, longitude };
 }
 
-// Point a fraction t (0 to 1) of the way from a to b.
-function between(a: LatLng, b: LatLng, t: number): LatLng {
+function toTrip(s: ServerTrip): Trip {
+  const pickup = toPlace(`pickup-${s.id}`, s.pickup_name, s.pickup_lat, s.pickup_lng);
+  const destination = toPlace(`destination-${s.id}`, s.destination_name, s.destination_lat, s.destination_lng);
+
+  const driver: Driver | null =
+    s.driver_id && s.driver_name
+      ? {
+          id: String(s.driver_id),
+          fullName: s.driver_name,
+          phone: s.driver_phone ?? '',
+          plate: s.driver_plate ?? '',
+          vehicle: s.driver_vehicle ?? '',
+          colour: '',
+          rating: s.driver_rating ?? 5,
+          trips: s.driver_trips ?? 0,
+          latitude: pickup.latitude,
+          longitude: pickup.longitude,
+        }
+      : null;
+
   return {
-    latitude: a.latitude + (b.latitude - a.latitude) * t,
-    longitude: a.longitude + (b.longitude - a.longitude) * t,
+    id: String(s.id),
+    type: s.type,
+    pickup,
+    destination,
+    payment: s.payment,
+    fare: s.fare,
+    distanceKm: s.distance_km,
+    status: STAGE_TO_STATUS[s.stage] ?? 'searching',
+    driver,
+    driverLocation: null,
+    etaMinutes: null,
   };
 }
 
-// A point about `km` away from p in a random direction.
-function nearby(p: LatLng, km: number): LatLng {
-  const angle = Math.random() * 2 * Math.PI;
-  return {
-    latitude: p.latitude + (Math.sin(angle) * km) / 111,
-    longitude: p.longitude + (Math.cos(angle) * km) / 111,
-  };
-}
+function startPolling(tripId: string) {
+  stopPolling();
+  pollTimer = setInterval(async () => {
+    try {
+      const data = await apiRequest<ServerTrip>('GET', `/trips/${tripId}`);
+      const current = useTripStore.getState().trip;
+      if (!current || current.id !== tripId) {
+        stopPolling();
+        return;
+      }
+      const next = toTrip(data);
+      useTripStore.setState({ trip: next });
+      if (next.status === 'completed' || next.status === 'cancelled') stopPolling();
+    } catch {
 
-function minutesFor(km: number) {
-  return Math.max(1, Math.ceil(((km * 1.3) / 25) * 60));
-}
-
-function nearestDriver(p: LatLng): Driver {
-  return DRIVERS.reduce((best, d) => (distanceKm(d, p) < distanceKm(best, p) ? d : best));
+    }
+  }, POLL_MS);
 }
 
 export const useTripStore = create<TripState>((set, get) => ({
   trip: null,
 
   requestTrip: (input) => {
-    stopTimer();
+    stopPolling();
     set({
       trip: {
-        ...input,
-        id: `trip_${Date.now()}`,
+        id: 'pending',
+        type: input.type,
+        pickup: input.pickup,
+        destination: input.destination,
+        payment: input.payment,
+        fare: input.fare,
+        distanceKm: input.distanceKm,
         status: 'searching',
         driver: null,
         driverLocation: null,
@@ -91,72 +152,43 @@ export const useTripStore = create<TripState>((set, get) => ({
       },
     });
 
-    const pickup = toPoint(input.pickup);
-    const destination = toPoint(input.destination);
-    const approachStart = nearby(pickup, 1.2);
-    const approachMinutes = minutesFor(distanceKm(approachStart, pickup));
-    const rideMinutes = minutesFor(distanceKm(pickup, destination));
-
-    const accepted = SEARCH_TICKS;
-    const arrived = accepted + APPROACH_TICKS;
-    const started = arrived + WAIT_TICKS;
-    const finished = started + RIDE_TICKS;
-    let tick = 0;
-
-    timer = setInterval(() => {
-      const trip = get().trip;
-      if (!trip || trip.status === 'cancelled') {
-        stopTimer();
-        return;
-      }
-      tick += 1;
-
-      if (tick === accepted) {
-        set({
-          trip: {
-            ...trip,
-            status: 'accepted',
-            driver: nearestDriver(pickup),
-            driverLocation: approachStart,
-            etaMinutes: approachMinutes,
-          },
-        });
-      } else if (tick > accepted && tick < arrived) {
-        const t = (tick - accepted) / APPROACH_TICKS;
-        set({
-          trip: {
-            ...trip,
-            driverLocation: between(approachStart, pickup, t),
-            etaMinutes: Math.max(1, Math.ceil(approachMinutes * (1 - t))),
-          },
-        });
-      } else if (tick === arrived) {
-        set({ trip: { ...trip, status: 'arrived', driverLocation: pickup, etaMinutes: null } });
-      } else if (tick === started) {
-        set({ trip: { ...trip, status: 'in_progress', etaMinutes: rideMinutes } });
-      } else if (tick > started && tick < finished) {
-        const t = (tick - started) / RIDE_TICKS;
-        set({
-          trip: {
-            ...trip,
-            driverLocation: between(pickup, destination, t),
-            etaMinutes: Math.max(1, Math.ceil(rideMinutes * (1 - t))),
-          },
-        });
-      } else if (tick >= finished) {
-        stopTimer();
-        set({ trip: { ...trip, status: 'completed', driverLocation: destination, etaMinutes: null } });
-      }
-    }, TICK_MS);
+    apiRequest<ServerTrip>('POST', '/trips', {
+      type: input.type,
+      pickup: {
+        name: input.pickup.name,
+        latitude: input.pickup.latitude,
+        longitude: input.pickup.longitude,
+      },
+      destination: {
+        name: input.destination.name,
+        latitude: input.destination.latitude,
+        longitude: input.destination.longitude,
+      },
+      payment: input.payment,
+      fare: input.fare,
+      distance_km: input.distanceKm,
+    })
+      .then((data) => {
+        set({ trip: toTrip(data) });
+        startPolling(String(data.id));
+      })
+      .catch((error: Error) => {
+        set({ trip: null });
+        Alert.alert('Could not request your ride', error.message);
+      });
   },
 
   cancelTrip: () => {
-    stopTimer();
-    set((state) => (state.trip ? { trip: { ...state.trip, status: 'cancelled' } } : state));
+    const trip = get().trip;
+    if (!trip || trip.id === 'pending') return;
+
+    apiRequest<ServerTrip>('POST', `/trips/${trip.id}/cancel`)
+      .then((data) => set({ trip: toTrip(data) }))
+      .catch((error: Error) => Alert.alert('Could not cancel', error.message));
   },
 
   clearTrip: () => {
-    stopTimer();
+    stopPolling();
     set({ trip: null });
   },
 }));

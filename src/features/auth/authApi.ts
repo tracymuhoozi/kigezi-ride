@@ -1,17 +1,47 @@
 
+export const API_URL = 'http://192.168.1.12:8000';
+
 export const DEMO_OTP = '123456';
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+let authToken: string | null = null;
 
-export async function sendOtp(phone: string): Promise<void> {
-  await wait(800);
-  console.log(`[demo] OTP for ${phone} is ${DEMO_OTP}`);
+export function getAuthToken() {
+  return authToken;
 }
 
-export async function verifyOtp(phone: string, code: string): Promise<{ phone: string }> {
-  await wait(800);
-  if (code !== DEMO_OTP) {
-    throw new Error('Incorrect code. Please try again.');
+async function post<T>(path: string, body: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check your Wi-Fi and try again.");
   }
-  return { phone };
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Please try again.');
+  }
+  return data as T;
+}
+
+export async function sendOtp(phone: string): Promise<void> {
+  await post('/auth/request-otp', { phone });
+}
+
+export async function verifyOtp(
+  phone: string,
+  code: string,
+  role: 'rider' | 'driver' = 'rider',
+): Promise<{ phone: string }> {
+  const data = await post<{ token: string; user: { phone: string } }>('/auth/verify-otp', {
+    phone,
+    code,
+    role,
+  });
+  authToken = data.token;
+  return { phone: data.user.phone };
 }
